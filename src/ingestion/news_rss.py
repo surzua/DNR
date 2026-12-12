@@ -28,6 +28,7 @@ def parse_feed_entry(
     source_name: str,
     category: Optional[str] = None,
     cutoff_time: Optional[datetime] = None,
+    region: Optional[str] = None,
 ) -> Optional[NewsArticle]:
     """Parsea una entrada de feedparser a un NewsArticle validado.
 
@@ -84,6 +85,7 @@ def parse_feed_entry(
         published_at=pub_dt,
         source=source_name,
         category=category,
+        region=region if region in ("Chile", "Global") else None,
         first_detected_at=datetime.now(timezone.utc),
         publication_date_is_estimated=publication_date_is_estimated,
     )
@@ -122,10 +124,27 @@ def fetch_rss_feeds(
     successful_feeds = 0
 
     for source_key, source_data in rss_config.items():
+        if not isinstance(source_data, dict):
+            continue
+        if source_data.get("enabled", True) is False:
+            continue
         source_name = source_data.get("name", source_key)
+        source_region = source_data.get("region")
+        source_max_items = source_data.get("max_items")
         categories = source_data.get("categories", {})
 
-        for cat_name, feed_url in categories.items():
+        for cat_name, cat_cfg in categories.items():
+            if isinstance(cat_cfg, dict):
+                feed_url = cat_cfg.get("url", "")
+                cat_max_items = cat_cfg.get("max_items", source_max_items)
+                cat_region = cat_cfg.get("region", source_region)
+            else:
+                feed_url = str(cat_cfg or "")
+                cat_max_items = source_max_items
+                cat_region = source_region
+            if not feed_url:
+                continue
+
             total_feeds += 1
             logger.info("Obteniendo feed: %s [%s] -> %s", source_name, cat_name, feed_url)
 
@@ -144,11 +163,14 @@ def fetch_rss_feeds(
             feed_articles = 0
 
             for entry in parsed_feed.entries:
+                if cat_max_items is not None and feed_articles >= int(cat_max_items):
+                    break
                 article = parse_feed_entry(
                     entry=entry,
                     source_name=source_name,
                     category=cat_name,
                     cutoff_time=cutoff_time,
+                    region=cat_region,
                 )
                 if not article:
                     continue

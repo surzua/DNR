@@ -9,6 +9,15 @@ from src.analysis.opportunity_eval import Opportunity, RadarResponse, RejectedOp
 from src.storage.history_manager import HistoryEntry
 
 
+@pytest.fixture(autouse=True)
+def isolate_main_network_calls():
+    """Evita descargas reales de red cuando un test de main deja el caché vacío."""
+    with patch("main.gather_all_sources", return_value=[]), patch(
+        "main.save_articles_cache"
+    ), patch("main.fetch_market_indicators", return_value=None):
+        yield
+
+
 @pytest.fixture
 def mock_radar_opp() -> Opportunity:
     return Opportunity(

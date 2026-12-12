@@ -1,16 +1,16 @@
-# Resumen del proyecto DNR v0.2
+# Resumen del proyecto DNR v0.3
 
-**Última revisión:** 26 de octubre de 2026
+**Última revisión:** 12 de diciembre de 2026
 
-DNR es un radar de noticias y conversación pública chilena que prepara oportunidades para productos digitales. Su función es ayudar a decidir qué explorar o construir; no desarrolla, despliega ni publica esos productos.
+DNR es un radar de señales de **Chile y el mundo** que prepara oportunidades de productos digitales enfocadas en **adopción real en <15 segundos** y **doble impacto monetario** (ganar/reclamar/ahorrar/evitar pérdidas para el usuario final + vía honesta de monetización para el creador). Su función es ayudar a decidir qué explorar o construir; no desarrolla, despliega ni publica esos productos.
 
 ## Flujo implementado
 
-1. Recolecta RSS, Reddit, eventos previsibles configurados y, de forma opcional, el RSS público de Google Trends para Chile.
-2. Conserva procedencia, publicación/evento, primera detección, actualización y limitaciones de señal. La cobertura relacionada se agrupa sin borrar fuentes.
-3. Gemini genera una respuesta estructurada con producto, evidencia, interacción, motivo de difusión y brief de aprendizaje.
-4. Los filtros validan trazabilidad del detonante, umbrales y duplicación por evento + producto + necesidad. Un mismo evento puede originar alternativas distintas.
-5. La disponibilidad HTTP se registra separada de la evidencia editorial. El historial y Telegram muestran incertidumbre, comprobaciones pendientes y casos de validación.
+1. Recolecta fuentes RSS de **Chile** (bolsillo, banca, beneficios estatales, Google News Chile temático, telecom y prensa curada) y **Globales** (Show HN, Hacker News, Product Hunt, TechCrunch AI, The Verge, GitHub Trending, Dev.to, Lobste.rs), junto con Google Trends (`CL` y `US`), calendario previsible activo (próximos 21 días), indicadores financieros vigentes (`mindicador.cl`) y Reddit OAuth2 opcional (desactivado por defecto).
+2. Colapsa cobertura duplicada por `event_key` y balancea Chile + Global antes de evaluar, conservando procedencia, fechas y limitaciones de señal.
+3. NVIDIA NIM (o Gemini como respaldo) devuelve un contrato estructurado completo (`JSON Schema`) con producto, mercado (`Chile` / `LatAm / Hispano` / `Global`), impacto monetario para el usuario, modelo de monetización del creador, circuito de difusión, evidencia y rúbrica ponderada de 1 a 5.
+4. Los filtros deterministas validan anclaje por índice `[N]`, prohíben fuentes auto-referenciales de prensa, aplican deduplicación multi-día (7 días) y verifican URLs siguiendo hasta 2 redirecciones públicas seguras contra SSRF.
+5. La disponibilidad HTTP se registra separada de la evidencia editorial. El historial y Telegram muestran la salud real de las fuentes ingeridas, el doble eje monetario, supuestos y verificaciones pendientes.
 
 ## Resultado de una oportunidad
 

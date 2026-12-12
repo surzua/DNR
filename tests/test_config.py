@@ -20,12 +20,28 @@ def test_sources_yaml_structure():
     assert "diario_financiero" in feeds
     assert "la_tercera" in feeds
     assert "biobiochile" in feeds
+    assert "chocale" in feeds
+    assert "fintualist" in feeds
+    assert "gob_cl" in feeds
+    assert "google_news_chile" in feeds
+    assert "hacker_news" in feeds
+    assert "product_hunt" in feeds
 
     assert "reddit" in config
-    assert "chile" in config["reddit"]["subreddits"]
+    assert config["reddit"]["enabled"] is False
+    subreddit_names = [
+        item["name"] if isinstance(item, dict) else item
+        for item in config["reddit"]["subreddits"]
+    ]
+    assert "chile" in subreddit_names
+    assert "FinanzasChile" in subreddit_names
+
+    assert config["market_indicators"]["enabled"] is True
+    assert len(config["scheduled_events"]) >= 5
 
     assert "pipeline" in config
     assert config["pipeline"]["max_hours_lookback"] == 24
+    assert config["pipeline"]["history_days_lookback"] == 7
     assert config["pipeline"]["min_virality_score"] == 7
 
 
@@ -33,7 +49,7 @@ def test_load_pipeline_config_uses_declared_values():
     config = load_pipeline_config()
 
     assert config.max_hours_lookback == 24
-    assert config.history_days_lookback == 2
+    assert config.history_days_lookback == 7
     assert config.max_opportunities_to_notify == 3
     assert config.min_virality_score == 7
     assert config.min_feasibility_score == 6

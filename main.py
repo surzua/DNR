@@ -9,7 +9,11 @@ from dotenv import load_dotenv
 
 from src.analysis import evaluate_opportunities
 from src.config import PipelineConfigError, load_pipeline_config
-from src.ingestion import gather_all_sources
+from src.ingestion import (
+    fetch_market_indicators,
+    gather_all_sources,
+    select_signals_for_evaluation,
+)
 from src.notifiers import send_batch_alerts
 from src.storage import (
     HistoryEntry,
@@ -343,16 +347,23 @@ def main() -> int:
         history_lookback_days,
     )
 
-    # El historial informa al modelo, pero no elimina el evento antes de evaluar:
-    # puede existir una necesidad o producto distinto para la misma noticia.
-    filtered_articles = articles
+    # El historial informa al modelo y evita repetir noticias ya evaluadas.
+    # Compactamos notas repetidas del mismo evento y balanceamos Chile + Global.
+    filtered_articles = select_signals_for_evaluation(articles)
+    market_indicators_text = None if args.use_cache else fetch_market_indicators()
+    if len(filtered_articles) < len(articles):
+        logger.info(
+            "Selección balanceada para evaluación: %d señales únicas (desde %d ingeridas).",
+            len(filtered_articles),
+            len(articles),
+        )
 
     try:
         radar_result = evaluate_opportunities(
             articles=filtered_articles,
             recent_history_topics=recent_topics,
             recent_trigger_titles=recent_trigger_titles,
-            exclude_trigger_urls=None,
+            exclude_trigger_urls=recent_trigger_urls if recent_trigger_urls else None,
             exclude_trigger_titles=None,
             model_name=args.model,
             min_virality=pipeline_config.min_virality_score,
@@ -363,6 +374,7 @@ def main() -> int:
             verify_sources=pipeline_config.verify_source_urls,
             require_verified_source=pipeline_config.require_accessible_source,
             source_verification_timeout_seconds=pipeline_config.source_verification_timeout_seconds,
+            market_indicators_text=market_indicators_text,
         )
     except Exception as e:
         logger.error("Error durante la evaluación de oportunidades: %s", e)
@@ -441,10 +453,17 @@ def main() -> int:
         logger.info("--------------------------------------------------")
         logger.info("Fase 4: Despachando alertas a Telegram%s...", " (DRY-RUN)" if args.dry_run else "")
         logger.info("--------------------------------------------------")
+        chile_count = sum(1 for a in articles if getattr(a, "region", None) == "Chile")
+        global_count = sum(1 for a in articles if getattr(a, "region", None) == "Global")
+        if chile_count or global_count:
+            source_summary = f"{chile_count} Chile, {global_count} Global en {len(counts)} fuentes activas"
+        else:
+            source_summary = f"{len(counts)} fuentes activas"
         dispatch_results = send_batch_alerts(
             opportunities=entries_to_dispatch,
             total_articles=len(articles),
             dry_run=args.dry_run,
+            source_summary=source_summary,
         )
         if dispatch_results.get("skipped"):
             logger.warning("Despacho a Telegram omitido por credenciales faltantes.")

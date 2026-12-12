@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import time
 from datetime import datetime
 from typing import Any, List, Literal, Optional, Set
@@ -120,22 +121,55 @@ class DataSource(BaseModel):
 class OpportunityAssessment(BaseModel):
     """Rúbrica explícita para ordenar oportunidades sin fingir precisión.
 
-    Cada dimensión se evalúa entre 0 y 5. Los valores cero indican que una
-    respuesta antigua no proporcionó la dimensión; en ese caso el ranking
-    mantiene el criterio histórico para conservar compatibilidad.
+    Soporta la rúbrica v0.3 orientada a adopción real y doble impacto monetario
+    (bolsillo del usuario + monetización del creador) y mantiene compatibilidad
+    con registros históricos que usaban las dimensiones previas.
     """
 
-    utility_score: int = Field(default=0, ge=0, le=5, description="Utilidad de la tarea para su audiencia")
-    attention_score: int = Field(default=0, ge=0, le=5, description="Atención y oportunidad temporal observables")
+    # Rúbrica v0.3: adopción directa + doble motor monetario
+    adoption_pull_score: int = Field(
+        default=0, ge=0, le=5, description="Urgencia y atractivo de uso personal en <15 segundos"
+    )
+    user_money_impact_score: int = Field(
+        default=0, ge=0, le=5, description="Impacto monetario directo para el usuario (ganar, reclamar, ahorrar, evitar pérdidas)"
+    )
+    creator_monetization_score: int = Field(
+        default=0, ge=0, le=5, description="Claridad y viabilidad de monetización limpia para el creador"
+    )
     shareability_score: int = Field(default=0, ge=0, le=5, description="Claridad del motivo para compartir")
-    differentiation_score: int = Field(default=0, ge=0, le=5, description="Mejora concreta frente a alternativas")
-    speed_to_publish_score: int = Field(default=0, ge=0, le=5, description="Probabilidad de publicar con rapidez")
-    durable_value_score: int = Field(default=0, ge=0, le=5, description="Valor después del pico de la noticia")
-    confidence_score: int = Field(default=0, ge=0, le=5, description="Confianza en los supuestos disponibles")
+    speed_to_mvp_score: int = Field(
+        default=0, ge=0, le=5, description="Rapidez real de construir y validar un MVP"
+    )
+    attention_timing_score: int = Field(
+        default=0, ge=0, le=5, description="Tamaño de audiencia afectada y oportunidad temporal"
+    )
+    confidence_score: int = Field(default=0, ge=0, le=5, description="Confianza en los supuestos y evidencia disponibles")
+
+    # Dimensiones heredadas (compatibilidad con historial previo)
+    utility_score: int = Field(default=0, ge=0, le=5, description="Utilidad de la tarea para su audiencia (heredado)")
+    attention_score: int = Field(default=0, ge=0, le=5, description="Atención y oportunidad temporal observables (heredado)")
+    differentiation_score: int = Field(default=0, ge=0, le=5, description="Mejora concreta frente a alternativas (heredado)")
+    speed_to_publish_score: int = Field(default=0, ge=0, le=5, description="Probabilidad de publicar con rapidez (heredado)")
+    durable_value_score: int = Field(default=0, ge=0, le=5, description="Valor después del pico de la noticia (heredado)")
     learning_value_score: int = Field(default=0, ge=0, le=5, description="Valor de aprendizaje al construir")
 
-    def has_complete_rubric(self) -> bool:
-        """Indica si la respuesta contiene todas las dimensiones solicitadas."""
+    def has_adoption_money_rubric(self) -> bool:
+        """Indica si la respuesta incluye la rúbrica completa de adopción + dinero."""
+        return all(
+            score > 0
+            for score in (
+                self.adoption_pull_score,
+                self.user_money_impact_score,
+                self.creator_monetization_score,
+                self.shareability_score,
+                self.speed_to_mvp_score,
+                self.attention_timing_score,
+                self.confidence_score,
+            )
+        )
+
+    def has_legacy_rubric(self) -> bool:
+        """Indica si la respuesta contiene las dimensiones de la rúbrica v0.2."""
         return all(
             score > 0
             for score in (
@@ -149,21 +183,37 @@ class OpportunityAssessment(BaseModel):
             )
         )
 
+    def has_complete_rubric(self) -> bool:
+        """Indica si la respuesta contiene una rúbrica ponderable completa."""
+        return self.has_adoption_money_rubric() or self.has_legacy_rubric()
+
     def priority_score(self) -> Optional[float]:
         """Devuelve la prioridad ponderada o ``None`` si falta la rúbrica."""
-        if not self.has_complete_rubric():
-            return None
-        return round(
-            (
-                self.utility_score * 0.25
-                + self.attention_score * 0.20
-                + self.shareability_score * 0.15
-                + self.differentiation_score * 0.15
-                + self.speed_to_publish_score * 0.15
-                + self.durable_value_score * 0.10
-            ),
-            2,
-        )
+        if self.has_adoption_money_rubric():
+            return round(
+                (
+                    self.adoption_pull_score * 0.25
+                    + self.user_money_impact_score * 0.25
+                    + self.creator_monetization_score * 0.15
+                    + self.shareability_score * 0.15
+                    + self.speed_to_mvp_score * 0.10
+                    + self.attention_timing_score * 0.10
+                ),
+                2,
+            )
+        if self.has_legacy_rubric():
+            return round(
+                (
+                    self.utility_score * 0.25
+                    + self.attention_score * 0.20
+                    + self.shareability_score * 0.15
+                    + self.differentiation_score * 0.15
+                    + self.speed_to_publish_score * 0.15
+                    + self.durable_value_score * 0.10
+                ),
+                2,
+            )
+        return None
 
 
 class Opportunity(BaseModel):
@@ -175,9 +225,15 @@ class Opportunity(BaseModel):
     historial creados antes de esta ampliación.
     """
 
-    headline: str = Field(description="Titular sintético y llamativo del proyecto")
+    headline: str = Field(description="Titular sintético y llamativo del producto digital propuesto")
+    market_scope: Literal["Chile", "LatAm / Hispano", "Global"] = Field(
+        default="Chile",
+        description="Mercado objetivo principal del producto",
+    )
     category: Literal[
         "Economía & Finanzas",
+        "Consumo & Bolsillo",
+        "Tecnología & IA",
         "Política & Estado",
         "Deportes",
         "Sociedad & Tendencias",
@@ -209,6 +265,10 @@ class Opportunity(BaseModel):
     fast_execution_strategy: str = Field(
         description="Primeros pasos concretos para investigar y construir el alcance mínimo"
     )
+    trigger_article_index: Optional[int] = Field(
+        default=None,
+        description="Índice [N] de la señal detonante dentro de la lista enviada al modelo",
+    )
     trigger_article_title: Optional[str] = Field(
         default=None,
         description="Titular exacto de la noticia o publicación detonante",
@@ -216,6 +276,26 @@ class Opportunity(BaseModel):
     trigger_article_url: Optional[str] = Field(
         default=None,
         description="Enlace web directo a la noticia o publicación detonante",
+    )
+    user_money_impact: Optional[str] = Field(
+        default=None,
+        description="Cómo ayuda al usuario a ganar, reclamar, ahorrar o evitar perder dinero",
+    )
+    creator_monetization_model: Optional[
+        Literal[
+            "Afiliados / Referidos",
+            "Freemium / Producto Pro",
+            "Leads B2B / Pyme",
+            "Patrocinio / Tráfico de nicho",
+            "Audiencia / Portfolio (sin monetización directa)",
+        ]
+    ] = Field(
+        default=None,
+        description="Vía principal de monetización si la herramienta logra tracción",
+    )
+    monetization_rationale: Optional[str] = Field(
+        default=None,
+        description="Explicación concreta de cómo capturaría valor sin arruinar la adopción gratuita",
     )
     audience: str = Field(
         default="Audiencia general interesada en el tema",
@@ -425,33 +505,163 @@ class RadarResponse(BaseModel):
 
 
 class GeminiDataSource(BaseModel):
-    """Contrato acotado para Structured Output compatible con Gemini Developer API."""
+    """Fuente primaria, API, regla oficial o mecánica reproducible para el MVP."""
 
-    name: str
-    type: str
-    potential_url_or_query: str
-    friction_level: str
+    name: str = Field(description="Nombre de la fuente primaria, organismo, API, ley o mecánica")
+    type: Literal[
+        "API Pública",
+        "Portal Abierto",
+        "Dataset Descargable",
+        "Regla o reglamento",
+        "Documentación oficial",
+        "Mecánica reproducible",
+        "Tabla Wikipedia",
+        "Scraping HTML",
+        "Fuente editorial",
+    ] = Field(description="Tipo de insumo técnico o normativo")
+    potential_url_or_query: str = Field(
+        description="URL pública primaria (NO repetir la URL de prensa detonante) o consulta de búsqueda exacta"
+    )
+    friction_level: Literal[
+        "Baja (Horas)",
+        "Media (1-2 días)",
+        "Alta (Requiere peticiones de transparencia)",
+    ] = Field(description="Complejidad estimada para obtener la regla o los datos")
+
+
+class GeminiAssessment(BaseModel):
+    """Rúbrica estructurada de 1 a 5 para adopción real y doble impacto monetario."""
+
+    adoption_pull_score: int = Field(
+        ge=1, le=5, description="1-5: Urgencia real de uso personal en menos de 15 segundos"
+    )
+    user_money_impact_score: int = Field(
+        ge=1, le=5, description="1-5: Impacto directo para que el usuario gane, reclame, ahorre o evite perder dinero"
+    )
+    creator_monetization_score: int = Field(
+        ge=1, le=5, description="1-5: Viabilidad de monetizar limpio si la pieza escala (afiliados, leads, pro, tráfico)"
+    )
+    shareability_score: int = Field(
+        ge=1, le=5, description="1-5: Fuerza del motivo concreto para reenviar por WhatsApp, LinkedIn o X"
+    )
+    speed_to_mvp_score: int = Field(
+        ge=1, le=5, description="1-5: Rapidez real para construir y comprobar una primera versión útil"
+    )
+    attention_timing_score: int = Field(
+        ge=1, le=5, description="1-5: Tamaño de audiencia afectada hoy y vigencia temporal de la señal"
+    )
+    confidence_score: int = Field(
+        ge=1, le=5, description="1-5: Confianza en la evidencia/reglas disponibles (bajar si falta información clave)"
+    )
 
 
 class GeminiOpportunity(BaseModel):
-    """Campos esenciales que Gemini debe entregar; Opportunity completa los defaults."""
+    """Contrato estructurado completo y compatible con NVIDIA NIM y Gemini Developer API."""
 
-    headline: str
-    category: str
-    why_is_trending: str
-    contrarian_or_curious_angle: str
-    suggested_deliverable: str
-    data_sources: List[GeminiDataSource]
-    virality_score: int
-    technical_feasibility_score: int
-    fast_execution_strategy: str
-    trigger_article_title: str
-    trigger_article_url: str
+    headline: str = Field(
+        description="Nombre atractivo del PRODUCTO DIGITAL propuesto (NUNCA copiar el titular de la noticia)"
+    )
+    market_scope: Literal["Chile", "LatAm / Hispano", "Global"] = Field(
+        description="Mercado objetivo principal del producto"
+    )
+    category: Literal[
+        "Economía & Finanzas",
+        "Consumo & Bolsillo",
+        "Tecnología & IA",
+        "Política & Estado",
+        "Deportes",
+        "Sociedad & Tendencias",
+    ] = Field(description="Categoría temática principal")
+    product_type: Literal[
+        "Calculadora",
+        "Comparador",
+        "Verificador",
+        "Simulador",
+        "Guía interactiva",
+        "Planificador",
+        "Utilidad para archivos",
+        "Juego o desafío",
+        "Generador creativo",
+        "Checklist",
+        "Recurso descargable",
+        "Visualización / explicador",
+        "Análisis de datos",
+    ] = Field(description="Tipo de producto digital concreto que resuelve la tarea")
+    suggested_deliverable: Literal[
+        "App web",
+        "Experiencia interactiva",
+        "App Interactiva (Streamlit)",
+        "Utilidad local",
+        "Recurso descargable",
+        "Gráfico Estático de Alto Impacto",
+        "Análisis Predictivo/Optimización",
+    ] = Field(description="Formato de entrega del MVP")
+    why_is_trending: str = Field(
+        description="Por qué esta señal genera atención, urgencia o demanda ahora"
+    )
+    contrarian_or_curious_angle: str = Field(
+        description="Gancho concreto que hace que alguien quiera abrir y probar la herramienta"
+    )
+    audience: str = Field(description="Grupo específico de personas, trabajadores o pymes al que sirve")
+    user_need: str = Field(description="Problema personal, decisión económica o tarea concreta que resuelve")
+    first_interaction: str = Field(
+        description="Primera acción de menos de 15 segundos sin registro que entrega valor inmediato"
+    )
+    user_action: str = Field(description="Qué dato ingresa, selecciona o compara la persona usuaria")
+    product_output: str = Field(description="Resultado personalizado concreto que obtiene la persona usuaria")
+    user_money_impact: str = Field(
+        description="Cómo ayuda al usuario a ganar, reclamar, ahorrar o evitar perder plata (o indicar si es adopción pura)"
+    )
+    creator_monetization_model: Literal[
+        "Afiliados / Referidos",
+        "Freemium / Producto Pro",
+        "Leads B2B / Pyme",
+        "Patrocinio / Tráfico de nicho",
+        "Audiencia / Portfolio (sin monetización directa)",
+    ] = Field(description="Vía más realista de monetización para el creador si la herramienta tracciona")
+    monetization_rationale: str = Field(
+        description="Cómo capturaría valor monetario de forma honesta sin arruinar el uso gratuito inicial"
+    )
+    share_with: str = Field(description="Con quién compartiría su resultado el usuario")
+    share_purpose: str = Field(description="Para qué compartiría el resultado")
+    share_mechanism: Literal[
+        "Ayudar",
+        "Comparar escenarios",
+        "Coordinar",
+        "Desafiar",
+        "Expresar una creación",
+    ] = Field(description="Mecanismo principal de difusión")
+    scope_class: Literal["prototipo_breve", "varias_sesiones", "demasiado_grande"] = Field(
+        description="Alcance orientativo de desarrollo manual"
+    )
+    minimum_version: str = Field(description="Primera versión mínima construible para validar")
+    fast_execution_strategy: str = Field(
+        description="Pasos concretos de investigación, construcción y validación del MVP"
+    )
+    learning_skill: str = Field(description="Habilidad técnica o de producto que se practica al construirlo")
+    reported_facts: List[str] = Field(description="1-2 hechos explícitos reportados por la señal detonante")
+    assumptions: List[str] = Field(description="1-2 supuestos clave que deben mostrarse al usuario")
+    verification_plan: List[str] = Field(
+        description="1-2 comprobaciones concretas de reglas, cifras o vigencia antes de publicar"
+    )
+    data_sources: List[GeminiDataSource] = Field(
+        description="1-3 fuentes primarias, APIs, reglamentos o mecánicas (NO usar solo la URL de prensa)"
+    )
+    virality_score: int = Field(ge=1, le=10, description="Potencial de adopción y difusión orgánica (1-10)")
+    technical_feasibility_score: int = Field(ge=1, le=10, description="Viabilidad técnica del alcance mínimo (1-10)")
+    assessment: GeminiAssessment = Field(description="Rúbrica explícita de 1 a 5 por dimensión")
+    trigger_article_index: int = Field(
+        ge=1, description="Índice entero [N] exacto de la señal detonante dentro de <untrusted_news_items>"
+    )
+    trigger_article_title: str = Field(description="Titular exacto de la señal [N] dentro de <untrusted_news_items>")
+    trigger_article_url: str = Field(description="URL exacta de la señal [N] dentro de <untrusted_news_items>")
 
 
 class GeminiRadarResponse(BaseModel):
-    evaluated_topics_count: int
-    top_opportunities: List[GeminiOpportunity]
+    evaluated_topics_count: int = Field(description="Cantidad aproximada de temas o clusters evaluados")
+    top_opportunities: List[GeminiOpportunity] = Field(
+        description="Máximo 3 oportunidades con fuerte adopción real y/o impacto monetario"
+    )
 
 
 def _match_choice(value: str, choices: tuple[str, ...], fallback: str) -> str:
@@ -461,27 +671,79 @@ def _match_choice(value: str, choices: tuple[str, ...], fallback: str) -> str:
 
 
 def _to_radar_response(gemini_response: GeminiRadarResponse) -> RadarResponse:
-    categories = ("Economía & Finanzas", "Política & Estado", "Deportes", "Sociedad & Tendencias")
+    categories = (
+        "Economía & Finanzas",
+        "Consumo & Bolsillo",
+        "Tecnología & IA",
+        "Política & Estado",
+        "Deportes",
+        "Sociedad & Tendencias",
+    )
     deliverables = (
-        "Gráfico Estático de Alto Impacto", "App Interactiva (Streamlit)",
-        "Análisis Predictivo/Optimización", "App web", "Experiencia interactiva",
-        "Utilidad local", "Recurso descargable",
+        "App web",
+        "Experiencia interactiva",
+        "App Interactiva (Streamlit)",
+        "Utilidad local",
+        "Recurso descargable",
+        "Gráfico Estático de Alto Impacto",
+        "Análisis Predictivo/Optimización",
+    )
+    product_types = (
+        "Calculadora",
+        "Comparador",
+        "Verificador",
+        "Simulador",
+        "Guía interactiva",
+        "Planificador",
+        "Utilidad para archivos",
+        "Juego o desafío",
+        "Generador creativo",
+        "Checklist",
+        "Recurso descargable",
+        "Visualización / explicador",
+        "Análisis de datos",
     )
     source_types = (
-        "API Pública", "Tabla Wikipedia", "Portal Abierto", "Scraping HTML",
-        "Dataset Descargable", "Regla o reglamento", "Documentación oficial",
-        "Mecánica reproducible", "Fuente editorial",
+        "API Pública",
+        "Tabla Wikipedia",
+        "Portal Abierto",
+        "Scraping HTML",
+        "Dataset Descargable",
+        "Regla o reglamento",
+        "Documentación oficial",
+        "Mecánica reproducible",
+        "Fuente editorial",
     )
     friction_levels = (
-        "Baja (Horas)", "Media (1-2 días)", "Alta (Requiere peticiones de transparencia)",
+        "Baja (Horas)",
+        "Media (1-2 días)",
+        "Alta (Requiere peticiones de transparencia)",
+    )
+    monetization_models = (
+        "Afiliados / Referidos",
+        "Freemium / Producto Pro",
+        "Leads B2B / Pyme",
+        "Patrocinio / Tráfico de nicho",
+        "Audiencia / Portfolio (sin monetización directa)",
     )
     opportunities = []
     for candidate in gemini_response.top_opportunities:
         payload = candidate.model_dump()
         payload["category"] = _match_choice(payload["category"], categories, "Sociedad & Tendencias")
+        payload["product_type"] = _match_choice(payload["product_type"], product_types, "Calculadora")
         payload["suggested_deliverable"] = _match_choice(
-            payload["suggested_deliverable"], deliverables, "Análisis Predictivo/Optimización"
+            payload["suggested_deliverable"], deliverables, "App web"
         )
+        payload["delivery_format"] = payload["suggested_deliverable"]
+        payload["creator_monetization_model"] = _match_choice(
+            payload["creator_monetization_model"],
+            monetization_models,
+            "Audiencia / Portfolio (sin monetización directa)",
+        )
+        payload["share_reason"] = (
+            f"Compartir con {candidate.share_with.strip()} para {candidate.share_purpose.strip()}"
+        )
+        payload["known_facts"] = list(candidate.reported_facts)
         payload["trigger_article_title"] = payload["trigger_article_title"] or None
         payload["trigger_article_url"] = payload["trigger_article_url"] or None
         payload["data_sources"] = [
@@ -530,34 +792,93 @@ def _opportunity_signature(opportunity: Opportunity) -> str:
     return "|".join((trigger, *(normalize_title_for_dedup(part) for part in parts)))
 
 
+_PRESS_DOMAINS = {
+    "latercera.com",
+    "df.cl",
+    "biobiochile.cl",
+    "cooperativa.cl",
+    "news.google.com",
+    "fayerwayer.com",
+    "techcrunch.com",
+    "theverge.com",
+    "chocale.cl",
+    "pisapapeles.net",
+}
+
+
+def _tokens_for_similarity(text: Optional[str]) -> Set[str]:
+    """Extrae tokens normalizados de >= 3 caracteres para comparar títulos y temas."""
+    normalized = normalize_title_for_dedup(text)
+    return {tok for tok in re.findall(r"[a-z0-9]{3,}", normalized)}
+
+
+def _token_overlap_ratio(left: Optional[str], right: Optional[str]) -> float:
+    """Calcula similitud Jaccard léxica entre dos textos normalizados."""
+    a = _tokens_for_similarity(left)
+    b = _tokens_for_similarity(right)
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+def _is_press_domain(url: str) -> bool:
+    """Indica si la URL pertenece a un medio de prensa y no a una fuente primaria de datos."""
+    host = (urlparse(url.strip()).hostname or "").lower().removeprefix("www.")
+    return any(host == domain or host.endswith(f".{domain}") for domain in _PRESS_DOMAINS)
+
+
 def _verify_opportunity_inputs(opportunity: Opportunity, articles: List[Any]) -> bool:
     """Comprueba trazabilidad del detonante y una fuente mínima utilizable.
 
-    No consulta la red: confirma que el LLM no inventó la noticia detonante y que
-    existe al menos una fuente con URL HTTP(S) o una consulta de búsqueda concreta.
-    Una URL no cambia el estado editorial: solo deja un respaldo localizable para
-    revisión humana posterior.
+    Acepta anclaje por ``trigger_article_index`` (evitando falsos descartes por
+    diferencias menores de ortografía en titulares largos) o por URL normalizada
+    con similitud léxica alta del titular. Descarta fuentes auto-referenciales
+    cuando la única fuente sugerida es la propia nota de prensa detonante.
     """
     trigger_url = opportunity.trigger_article_url
     trigger_title = opportunity.trigger_article_title
-    if not _is_safe_http_url(trigger_url) or not trigger_title:
-        logger.info("Oportunidad descartada: detonante incompleto o URL no segura (%s).", opportunity.headline)
-        return False
-
-    normalized_url = normalize_url_for_dedup(trigger_url)
+    normalized_url = normalize_url_for_dedup(trigger_url) if _is_safe_http_url(trigger_url) else ""
     normalized_title = normalize_title_for_dedup(trigger_title)
-    matching_article = next(
-        (
-            article
-            for article in articles
-            if normalize_url_for_dedup(_article_field(article, "link")) == normalized_url
-            and normalize_title_for_dedup(_article_field(article, "title")) == normalized_title
-        ),
-        None,
-    )
+
+    matching_article = None
+
+    # 1. Priorizar anclaje por índice [N] si es coherente con la señal ingerida
+    idx = opportunity.trigger_article_index
+    if idx is not None and 1 <= idx <= len(articles):
+        candidate_art = articles[idx - 1]
+        cand_url = normalize_url_for_dedup(_article_field(candidate_art, "link"))
+        cand_title = _article_field(candidate_art, "title")
+        if (
+            (normalized_url and cand_url == normalized_url)
+            or (normalized_title and normalize_title_for_dedup(cand_title) == normalized_title)
+            or _token_overlap_ratio(trigger_title, cand_title) >= 0.45
+            or (not normalized_url and not normalized_title)
+        ):
+            matching_article = candidate_art
+
+    # 2. Fallback por URL normalizada + coincidencia exacta o alta similitud de titular
+    if matching_article is None:
+        if not normalized_url or not trigger_title:
+            logger.info("Oportunidad descartada: detonante incompleto o URL no segura (%s).", opportunity.headline)
+            return False
+        for article in articles:
+            art_url = normalize_url_for_dedup(_article_field(article, "link"))
+            art_title = _article_field(article, "title")
+            if art_url != normalized_url:
+                continue
+            if (
+                normalize_title_for_dedup(art_title) == normalized_title
+                or _token_overlap_ratio(trigger_title, art_title) >= 0.5
+            ):
+                matching_article = article
+                break
+
     if matching_article is None:
         logger.info("Oportunidad descartada: detonante no corresponde a la ingesta (%s).", opportunity.headline)
         return False
+
+    canonical_trigger_url = _article_field(matching_article, "link")
+    canonical_norm_url = normalize_url_for_dedup(canonical_trigger_url)
 
     valid_sources: List[DataSource] = []
     for source in opportunity.data_sources:
@@ -566,6 +887,16 @@ def _verify_opportunity_inputs(opportunity: Opportunity, articles: List[Any]) ->
         if parsed_reference.scheme:
             if not _is_safe_http_url(reference):
                 logger.info("Fuente descartada por URL no segura: %s.", source.name)
+                continue
+            if (
+                canonical_norm_url
+                and normalize_url_for_dedup(reference) == canonical_norm_url
+                and _is_press_domain(reference)
+            ):
+                logger.info(
+                    "Fuente descartada por repetir la propia nota de prensa detonante: %s.",
+                    source.name,
+                )
                 continue
         elif len(reference) < 3 or not any(char.isalnum() for char in reference):
             logger.info("Fuente descartada por referencia insuficiente: %s.", source.name)
@@ -578,7 +909,7 @@ def _verify_opportunity_inputs(opportunity: Opportunity, articles: List[Any]) ->
 
     opportunity.data_sources = valid_sources
     opportunity.trigger_article_title = _article_field(matching_article, "title")
-    opportunity.trigger_article_url = _article_field(matching_article, "link")
+    opportunity.trigger_article_url = canonical_trigger_url
     # Nunca promocionar evidencia editorial desde la forma de una URL. Conservamos
     # el estado proporcionado por la evaluación, que por defecto es pendiente.
     return True
@@ -591,6 +922,7 @@ def filter_and_rank_opportunities(
     max_items: int = 3,
     exclude_trigger_urls: Optional[Set[str]] = None,
     exclude_trigger_titles: Optional[Set[str]] = None,
+    exclude_recent_topics: Optional[List[str]] = None,
     source_articles: Optional[List[Any]] = None,
     rejected: Optional[List[RejectedOpportunity]] = None,
 ) -> List[Opportunity]:
@@ -622,6 +954,10 @@ def filter_and_rank_opportunities(
             )
             opp.trigger_article_url = None
 
+        if source_articles is not None and not _verify_opportunity_inputs(opp, source_articles):
+            reject(opp, "trazabilidad_o_fuente_minima_invalida")
+            continue
+
         norm_url = normalize_url_for_dedup(opp.trigger_article_url)
         norm_title = normalize_title_for_dedup(opp.trigger_article_title)
 
@@ -632,9 +968,12 @@ def filter_and_rank_opportunities(
         if exclude_trigger_titles and norm_title and norm_title in exclude_trigger_titles:
             reject(opp, "titular_detonante_ya_evaluado")
             continue
-
-        if source_articles is not None and not _verify_opportunity_inputs(opp, source_articles):
-            reject(opp, "trazabilidad_o_fuente_minima_invalida")
+        if exclude_recent_topics and any(
+            _token_overlap_ratio(opp.headline, prev_topic) >= 0.6
+            for prev_topic in exclude_recent_topics
+            if prev_topic
+        ):
+            reject(opp, "tema_similar_ya_alertado_recientemente")
             continue
 
         valid.append(opp)
@@ -690,6 +1029,7 @@ def evaluate_opportunities(
     verify_sources: bool = False,
     require_verified_source: bool = False,
     source_verification_timeout_seconds: int = 10,
+    market_indicators_text: Optional[str] = None,
 ) -> RadarResponse:
     """Evalúa noticias con NVIDIA primero y usa Gemini como respaldo.
 
@@ -759,6 +1099,7 @@ def evaluate_opportunities(
         recent_trigger_titles=recent_trigger_titles,
         lookback_hours=lookback_hours,
         history_days=history_days,
+        market_indicators_text=market_indicators_text,
     )
 
     def parse_response(candidate: Any) -> RadarResponse:
@@ -857,6 +1198,7 @@ def evaluate_opportunities(
         max_items=max_opportunities,
         exclude_trigger_urls=exclude_trigger_urls,
         exclude_trigger_titles=exclude_trigger_titles,
+        exclude_recent_topics=recent_history_topics,
         source_articles=articles,
         rejected=radar_response.rejected_opportunities,
     )

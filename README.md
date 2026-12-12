@@ -1,12 +1,12 @@
-# 📡 Data Newsjacking Radar (DNR) · v0.2
+# 📡 Data Newsjacking Radar (DNR) · v0.3
 
 [![CI Tests](https://github.com/surzua/DNR/actions/workflows/ci.yml/badge.svg)](https://github.com/surzua/DNR/actions/workflows/ci.yml)
 [![Daily Radar](https://github.com/surzua/DNR/actions/workflows/daily_radar.yml/badge.svg)](https://github.com/surzua/DNR/actions/workflows/daily_radar.yml)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)
-![LLM](https://img.shields.io/badge/LLM-Gemini%20Flash-orange.svg)
+![LLM](https://img.shields.io/badge/LLM-NVIDIA%20%2B%20Gemini-orange.svg)
 ![Alerts](https://img.shields.io/badge/Alerts-Telegram-0088cc.svg)
 
-DNR observa noticias y señales públicas, inicialmente en Chile, para proponer productos digitales que alguien pueda querer usar, entender, resolver o experimentar a raíz de un evento. Convierte la señal en un brief para decisión humana; no construye ni publica productos de forma autónoma.
+DNR observa noticias, beneficios, finanzas personales y señales tech de **Chile y el mundo** para proponer productos digitales con **adopción real en <15 segundos** y/o **impacto monetario** (ganar, reclamar, ahorrar o evitar pérdidas para el usuario, además de una vía honesta de monetización para el creador). Convierte cada señal en un brief accionable para decisión humana; no construye ni publica productos de forma autónoma.
 
 Una propuesta puede ser una calculadora, comparador, guía, planificador, simulador, explicador, juego/desafío, utilidad local para archivos, recurso descargable o experiencia creativa. Data Science y Streamlit siguen disponibles cuando sirven, pero ya no son una restricción del radar.
 
@@ -23,19 +23,19 @@ La selección final, la investigación editorial, el diseño, desarrollo, despli
 ## Flujo
 
 ```text
-RSS + Reddit + eventos fechados + Trends opcional
+RSS Chile + Global (Bolsillo, Beneficios, Tech, Show HN, Product Hunt, GitHub) + Trends CL/US + Calendario + mindicador.cl + Reddit OAuth2 opcional
                     │
                     ▼
-  Contexto con fuente, publicación, detección y límites de señal
+  Colapso por evento, balance regional y contexto temporal + indicadores del día
                     │
                     ▼
-  Evaluación estructurada: producto, evidencia, difusión y aprendizaje
+  Evaluación estructurada (JSON Schema completo): adopción, bolsillo usuario, monetización creador y rúbrica 1-5
                     │
                     ▼
-  Filtros deterministas y deduplicación por producto + necesidad
+  Filtros deterministas: anclaje por índice [N], fuentes primarias, dedup multi-día (7d) y redirects seguros
                     │
                     ▼
-  Historial trazable + resumen privado por Telegram
+  Historial trazable + resumen privado por Telegram con salud real de fuentes
 ```
 
 Las señales de Reddit, Trends y cobertura repetida no se equiparan entre sí: cada una conserva procedencia y limitaciones. Google Trends usa su RSS público de Chile solo si se activa explícitamente en `config/sources.yaml`; una falla no interrumpe la ingesta principal. Los eventos previsibles se agregan manualmente como `scheduled_events` con fecha y fuente.

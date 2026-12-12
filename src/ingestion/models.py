@@ -18,6 +18,9 @@ class NewsArticle(BaseModel):
     published_at: datetime = Field(description="Fecha y hora de publicación en UTC")
     source: str = Field(description="Nombre de la fuente (e.g. La Tercera, BioBioChile, Reddit)")
     category: Optional[str] = Field(default=None, description="Categoría o sección de la noticia")
+    region: Optional[Literal["Chile", "Global"]] = Field(
+        default=None, description="Ámbito geográfico de la señal (Chile o Global)"
+    )
     score: Optional[int] = Field(default=None, description="Métrica de interacción (e.g. upvotes en Reddit)")
     comments_count: Optional[int] = Field(default=None, description="Número de comentarios si aplica")
     first_detected_at: Optional[datetime] = Field(

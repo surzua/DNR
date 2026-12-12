@@ -106,11 +106,14 @@ def test_format_article_snippet_and_build_prompt():
     assert "[1] [EMOL] [Economía]" in prompt
     assert "últimas 72 horas" in prompt
     assert "ÚLTIMOS 5 DÍAS" in prompt
-    assert "audience, user_need, first_interaction, user_action" in prompt
+    assert "user_money_impact" in prompt
+    assert "creator_monetization_model" in prompt
+    assert "trigger_article_index" in prompt
     assert "reported_facts" in prompt
-    assert "critical_claims" in prompt
     assert "No fuerces un dataset" in SYSTEM_PROMPT
     assert "Rúbrica honesta" in SYSTEM_PROMPT
+    assert "Regla Anti-Espectador Pasivo" in SYSTEM_PROMPT
+    assert "Doble Motor Monetario" in SYSTEM_PROMPT
 
 
 def test_opportunity_assessment_calculates_weighted_priority():
@@ -682,30 +685,59 @@ def test_evaluate_opportunities_records_rejection_when_source_is_not_verified():
 
 
 def test_evaluate_opportunities_fallback_json_parsing():
-    """Verifica que si response.parsed no está presente, se parsee desde response.text."""
+    """Verifica que si response.parsed no está presente, se parsee el contrato v0.3 desde response.text."""
     raw_json = """
     {
       "evaluated_topics_count": 10,
       "top_opportunities": [
         {
-          "headline": "Mapa de delitos comunales vs dotación policial",
-          "category": "Política & Estado",
-          "why_is_trending": "Discusión sobre seguridad",
-          "contrarian_or_curious_angle": "¿Tienen más policías las comunas con más denuncias?",
-          "suggested_deliverable": "Gráfico Estático de Alto Impacto",
+          "headline": "Calculadora de Dividendo en UF ante Alza de Tasas",
+          "market_scope": "Chile",
+          "category": "Consumo & Bolsillo",
+          "product_type": "Calculadora",
+          "suggested_deliverable": "App web",
+          "why_is_trending": "Banco Central anticipa presión en tasas hipotecarias",
+          "contrarian_or_curious_angle": "Medio punto porcentual puede encarecer el crédito en millones de pesos",
+          "audience": "Familias chilenas cotizando o refinanciando un crédito hipotecario",
+          "user_need": "Saber cuánto sube su dividendo mensual si sube la tasa antes de firmar",
+          "first_interaction": "Ingresar monto en UF, pie y plazo para ver el dividendo inmediato",
+          "user_action": "Comparar cuota actual vs escenario +0,5% y +1,0%",
+          "product_output": "Diferencia mensual en pesos y costo total del crédito",
+          "user_money_impact": "Evita sobrepagar millones de pesos al negociar o adelantar la firma del crédito",
+          "creator_monetization_model": "Afiliados / Referidos",
+          "monetization_rationale": "Enlaces de cotización con comparadores o brokers hipotecarios sin bloquear el cálculo gratuito",
+          "share_with": "Pareja o familiares con quienes evalúan comprar vivienda",
+          "share_purpose": "decidir si conviene congelar tasa o refinanciar",
+          "share_mechanism": "Comparar escenarios",
+          "scope_class": "prototipo_breve",
+          "minimum_version": "Formulario estático en HTML/JS con fórmula de cuota francesa en UF",
+          "fast_execution_strategy": "1. Tomar tasa promedio CMF y UF mindicador.cl | 2. Implementar fórmula | 3. Publicar en Vercel",
+          "learning_skill": "Modelar sensibilidad financiera y enlaces compartibles en URL",
+          "reported_facts": ["El Banco Central señaló mayor preocupación por la inflación."],
+          "assumptions": ["No incluye seguros obligatorios ni gastos operacionales específicos de cada banco."],
+          "verification_plan": ["Contrastar tasas promedio vigentes en estadísticas CMF."],
           "data_sources": [
             {
-              "name": "CEAD Subdere",
+              "name": "CMF - Tasas Hipotecarias",
               "type": "Portal Abierto",
-              "potential_url_or_query": "Estadísticas delictuales por comuna",
+              "potential_url_or_query": "Estadísticas de tasas de interés hipotecarias CMF Chile",
               "friction_level": "Baja (Horas)"
             }
           ],
           "virality_score": 8,
-          "technical_feasibility_score": 7,
-          "fast_execution_strategy": "Descargar excel CEAD, cruzar con habitantes y plotear ratio",
-          "trigger_article_title": "Autoridades evalúan refuerzo policial",
-          "trigger_article_url": "https://latercera.com/seguridad"
+          "technical_feasibility_score": 9,
+          "assessment": {
+            "adoption_pull_score": 5,
+            "user_money_impact_score": 5,
+            "creator_monetization_score": 4,
+            "shareability_score": 4,
+            "speed_to_mvp_score": 5,
+            "attention_timing_score": 4,
+            "confidence_score": 4
+          },
+          "trigger_article_index": 1,
+          "trigger_article_title": "Banco Central evalúa ajuste de tasas hipotecarias",
+          "trigger_article_url": "https://latercera.com/tasas"
         }
       ]
     }
@@ -720,16 +752,82 @@ def test_evaluate_opportunities_fallback_json_parsing():
     res = evaluate_opportunities(
         articles=[
             {
-                "title": "Autoridades evalúan refuerzo policial",
-                "link": "https://latercera.com/seguridad",
+                "title": "Banco Central evalúa ajuste de tasas hipotecarias",
+                "link": "https://latercera.com/tasas",
             }
         ],
         client=mock_client,
     )
 
     assert len(res.top_opportunities) == 1
-    assert res.top_opportunities[0].headline == "Mapa de delitos comunales vs dotación policial"
-    assert res.top_opportunities[0].virality_score == 8
+    opp = res.top_opportunities[0]
+    assert opp.headline == "Calculadora de Dividendo en UF ante Alza de Tasas"
+    assert opp.market_scope == "Chile"
+    assert opp.category == "Consumo & Bolsillo"
+    assert opp.product_type == "Calculadora"
+    assert opp.creator_monetization_model == "Afiliados / Referidos"
+    assert opp.user_money_impact is not None
+    assert opp.assessment.has_adoption_money_rubric() is True
+    assert opp.assessment.priority_score() == 4.6
+    assert opp.virality_score == 8
+
+
+def test_adoption_money_rubric_and_anti_repetition_and_typo_tolerance():
+    """Valida rúbrica v0.3, tolerancia a typos menores en título, bloqueo de fuente auto-referencial y dedup multi-día."""
+    article = {
+        "title": "Banco Central abre la puerta para una alza de tasas",
+        "link": "https://www.latercera.com/pulso/noticia/alza-tasas/",
+    }
+    primary_source = DataSource(
+        name="CMF Chile",
+        type="Portal Abierto",
+        potential_url_or_query="https://www.cmfchile.cl/estadisticas",
+        friction_level="Baja (Horas)",
+    )
+    press_only_source = DataSource(
+        name="Nota de prensa repetida",
+        type="Portal Abierto",
+        potential_url_or_query="https://www.latercera.com/pulso/noticia/alza-tasas/",
+        friction_level="Baja (Horas)",
+    )
+    opp_with_minor_typo = Opportunity(
+        headline="Calculadora de Dividendo Hipotecario en UF",
+        category="Consumo & Bolsillo",
+        why_is_trending="Posible alza de tasas",
+        contrarian_or_curious_angle="Impacto real en cuota mensual",
+        suggested_deliverable="App web",
+        data_sources=[primary_source],
+        virality_score=8,
+        technical_feasibility_score=9,
+        fast_execution_strategy="Fórmula francesa",
+        trigger_article_index=1,
+        trigger_article_title="Banco Central abre la puerta para un alza de tasas",
+        trigger_article_url=article["link"],
+    )
+    opp_press_only = opp_with_minor_typo.model_copy(
+        update={"headline": "Propuesta sin fuente primaria", "data_sources": [press_only_source]}
+    )
+
+    rejected: list[RejectedOpportunity] = []
+    accepted = filter_and_rank_opportunities(
+        [opp_with_minor_typo, opp_press_only],
+        source_articles=[article],
+        rejected=rejected,
+    )
+    assert len(accepted) == 1
+    assert accepted[0].trigger_article_title == article["title"]
+    assert any(r.reason == "trazabilidad_o_fuente_minima_invalida" for r in rejected)
+
+    # Deduplicación multi-día por tema similar
+    rejected_repeat: list[RejectedOpportunity] = []
+    after_history = filter_and_rank_opportunities(
+        [opp_with_minor_typo],
+        source_articles=[article],
+        exclude_recent_topics=["Calculadora de Dividendo Hipotecario en UF 2026"],
+        rejected=rejected_repeat,
+    )
+    assert after_history == []
+    assert rejected_repeat[0].reason == "tema_similar_ya_alertado_recientemente"
 
 
 def test_evaluate_opportunities_raises_for_invalid_structured_response():

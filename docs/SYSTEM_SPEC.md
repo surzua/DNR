@@ -1,20 +1,20 @@
-# DNR v0.2 — Especificación del sistema
+# DNR v0.3 — Especificación del sistema
 
 ## Propósito
 
-DNR convierte señales públicas de Chile en propuestas de productos digitales que una persona pueda evaluar y construir manualmente. No crea repositorios de productos, no los despliega, no publica campañas ni mide su rendimiento.
+DNR convierte señales públicas de **Chile y el mundo** en propuestas de productos digitales enfocadas en **adopción real en <15 segundos** y **doble impacto monetario** (ganar/reclamar/ahorrar/evitar pérdidas para el usuario final + vía limpia de monetización para el creador). No crea repositorios de productos, no los despliega, no publica campañas ni mide su rendimiento.
 
-El resultado es una oportunidad trazable: producto, audiencia, evidencia, motivo de difusión y brief de aprendizaje. La elección editorial final sigue siendo humana.
+El resultado es una oportunidad trazable: producto, mercado (`Chile`, `LatAm / Hispano`, `Global`), impacto monetario, evidencia, circuito de difusión y brief accionable. La elección editorial final sigue siendo humana.
 
 ## Flujo técnico
 
-1. `src/ingestion/` recolecta RSS y Reddit; opcionalmente agrega RSS público de Google Trends y eventos fechados configurados.
-2. Cada `NewsArticle` conserva fuente, fecha de publicación/evento, primera detección, actualización si existe, tipo y límites de señal. La agrupación de cobertura anota medios relacionados sin borrar sus artículos.
-3. `src/analysis/prompt_templates.py` entrega contexto temporal y procedencia a Gemini, con el contenido de noticias delimitado como no confiable.
-4. `src/analysis/opportunity_eval.py` valida la salida Pydantic, traza el detonante a la ingesta y filtra/ordena oportunidades. La deduplicación se basa en detonante + producto + necesidad, por lo que alternativas sustanciales para un mismo evento permanecen posibles.
-5. `src/analysis/source_verification.py` hace una comprobación HTTP acotada y segura. Sus resultados son técnicos, no editoriales.
+1. `src/ingestion/` recolecta fuentes RSS de Chile (bolsillo, finanzas personales, beneficios estatales, Google News Chile temático, telecom y prensa curada) y Globales (Show HN, Hacker News, Product Hunt, TechCrunch AI, The Verge, GitHub Trending, Dev.to, Lobste.rs), Google Trends (`CL` y `US`), calendario previsible activo (ventana de 21 días), indicadores financieros vigentes (`mindicador.cl`) y Reddit OAuth2 opcional (`reddit.enabled=false` por defecto).
+2. Cada `NewsArticle` conserva fuente, región (`Chile` / `Global`), fecha de publicación/evento, primera detección, actualización si existe, tipo y límites de señal. `select_signals_for_evaluation()` colapsa duplicados del mismo `event_key` y balancea fuentes antes de llamar al LLM.
+3. `src/analysis/prompt_templates.py` aplica la Regla Anti-Espectador Pasivo, el Test de Adopción de 15 segundos y el Doble Motor Monetario, entregando el contexto financiero del día y las señales delimitadas como contenido no confiable.
+4. `src/analysis/opportunity_eval.py` solicita un `JSON Schema` completo (compatible con NVIDIA NIM y Gemini), ancla el detonante mediante `trigger_article_index`, descarta fuentes auto-referenciales de prensa, aplica deduplicación multi-día (7 días) y ordena mediante la rúbrica ponderada `OpportunityAssessment`.
+5. `src/analysis/source_verification.py` ejecuta comprobaciones HTTP acotadas siguiendo hasta 2 redirecciones públicas validadas contra SSRF (`allow_redirects=False` por salto). Sus resultados son técnicos, no editoriales.
 6. `src/storage/history_manager.py` persiste oportunidades y descartes de forma atómica y compatible con registros antiguos.
-7. `src/notifiers/telegram_bot.py` entrega un resumen privado, escapado para HTML y con fallback de texto plano.
+7. `src/notifiers/telegram_bot.py` entrega un resumen privado con la salud real de fuentes, impacto monetario y brief, escapado para HTML y con fallback de texto plano.
 
 ## Contrato principal
 

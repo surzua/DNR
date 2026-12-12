@@ -83,3 +83,79 @@ def test_trends_keeps_interval_date_and_editorial_limit(tmp_path):
     assert topics[0].related_news_urls == ["https://medio.cl/noticia"]
     assert topics[0].signal_source_url == "https://trends.google.com/trending/rss?geo=CL"
     assert "no confirma hechos" in (topics[0].signal_limitations or "")
+
+
+def test_trends_supports_chile_and_us_geos(tmp_path):
+    config = tmp_path / "sources.yaml"
+    config.write_text(
+        "trends:\n  enabled: true\n  geos:\n    - geo: CL\n      limit: 1\n    - geo: US\n      limit: 1\n",
+        encoding="utf-8",
+    )
+    xml = b'''<?xml version="1.0"?><rss xmlns:ht="https://trends.google.com/trending/rss"><channel><item>
+      <title>tema trending</title><pubDate>Mon, 26 Oct 2026 00:00:00 GMT</pubDate>
+      <ht:approx_traffic>500+</ht:approx_traffic>
+    </item></channel></rss>'''
+    response = MagicMock(status_code=200, headers={"content-type": "text/xml"}, content=xml)
+    with patch("src.ingestion.trends_client.requests.get", return_value=response):
+        topics = fetch_trending_topics(str(config))
+    assert len(topics) == 2
+    assert [t.region for t in topics] == ["Chile", "Global"]
+
+
+def test_scheduled_events_filters_upcoming_recurring_window(tmp_path):
+    from src.ingestion.scheduled_events import fetch_scheduled_events
+
+    config = tmp_path / "sources.yaml"
+    config.write_text(
+        "scheduled_events_lookahead_days: 21\n"
+        "scheduled_events:\n"
+        "  - title: Evento cercano\n"
+        "    month: 12\n"
+        "    day: 20\n"
+        "    source_url: https://www.sii.cl/\n"
+        "  - title: Evento lejano\n"
+        "    month: 6\n"
+        "    day: 1\n"
+        "    source_url: https://www.cyber.cl/\n",
+        encoding="utf-8",
+    )
+    now = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
+    events = fetch_scheduled_events(str(config), now=now)
+    assert [e.title for e in events] == ["Evento cercano"]
+    assert events[0].region == "Chile"
+
+
+def test_market_indicators_formats_snapshot_and_degrades_gracefully(tmp_path):
+    from src.ingestion.market_indicators import fetch_market_indicators
+
+    config = tmp_path / "sources.yaml"
+    config.write_text("market_indicators:\n  enabled: true\n", encoding="utf-8")
+    ok_resp = MagicMock(status_code=200)
+    ok_resp.json.return_value = {
+        "fecha": "2026-12-12T00:00:00.000Z",
+        "uf": {"valor": 38412.5},
+        "dolar": {"valor": 975.2},
+        "tpm": {"valor": 5.0},
+    }
+    with patch("src.ingestion.market_indicators.requests.get", return_value=ok_resp):
+        text = fetch_market_indicators(str(config))
+    assert text is not None
+    assert "UF: $38.412,50" in text
+    assert "Dólar observado: $975,20" in text
+
+    fail_resp = MagicMock(status_code=503)
+    with patch("src.ingestion.market_indicators.requests.get", return_value=fail_resp):
+        assert fetch_market_indicators(str(config)) is None
+
+
+def test_select_signals_for_evaluation_collapses_duplicate_events_and_caps():
+    from src.ingestion import select_signals_for_evaluation
+
+    now = datetime.now(timezone.utc)
+    a1 = NewsArticle(title="Mismo evento", link="https://a.cl/1", summary="corto", published_at=now, source="A", event_key="event-001")
+    a2 = NewsArticle(title="Mismo evento", link="https://b.cl/1", summary="resumen mucho más largo y completo", published_at=now, source="B", event_key="event-001")
+    a3 = NewsArticle(title="Evento distinto", link="https://c.cl/1", summary="ok", published_at=now, source="C")
+    selected = select_signals_for_evaluation([a1, a2, a3], max_signals=10)
+    assert len(selected) == 2
+    assert a2 in selected
+    assert a3 in selected

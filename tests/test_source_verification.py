@@ -113,3 +113,46 @@ def test_http_access_never_promotes_editorial_evidence():
     assert source.verification_status == "accessible"
     assert source.editorial_status == "pending_review"
     assert source.evidence_location is None
+
+
+def test_verify_source_url_follows_safe_public_redirect():
+    source = DataSource(
+        name="Banco Central",
+        type="Portal Abierto",
+        potential_url_or_query="https://bcentral.cl",
+        friction_level="Baja (Horas)",
+    )
+    redirect_resp = MagicMock(
+        status_code=301,
+        headers={"Location": "https://www.bcentral.cl/inicio", "content-type": "text/html"},
+    )
+    redirect_resp.url = "https://bcentral.cl"
+    final_resp = MagicMock(status_code=200, headers={"content-type": "text/html; charset=utf-8"})
+    final_resp.url = "https://www.bcentral.cl/inicio"
+    request_get = MagicMock(side_effect=[redirect_resp, final_resp])
+
+    assert verify_opportunity_sources(_opportunity(source), request_get=request_get) is True
+    assert source.verification_status == "accessible"
+    assert source.verification_url == "https://www.bcentral.cl/inicio"
+    assert request_get.call_count == 2
+    assert all(call.kwargs["allow_redirects"] is False for call in request_get.call_args_list)
+
+
+def test_verify_source_url_blocks_redirect_to_private_host():
+    source = DataSource(
+        name="Redirección maliciosa",
+        type="Portal Abierto",
+        potential_url_or_query="https://datos.gob.cl/redirect",
+        friction_level="Baja (Horas)",
+    )
+    redirect_resp = MagicMock(
+        status_code=302,
+        headers={"Location": "http://127.0.0.1/admin", "content-type": "text/html"},
+    )
+    redirect_resp.url = source.potential_url_or_query
+    request_get = MagicMock(return_value=redirect_resp)
+
+    assert verify_opportunity_sources(_opportunity(source), request_get=request_get) is False
+    assert source.verification_status == "failed"
+    assert "redirección bloqueada" in (source.verification_error or "")
+    assert request_get.call_count == 1

@@ -1,44 +1,248 @@
 rss_feeds:
+  # --- CHILE: BOLSILLO, CONSUMO, BENEFICIOS Y FINANZAS PERSONALES ---
+  chocale:
+    name: "Chócale"
+    region: "Chile"
+    max_items: 10
+    categories:
+      consumo_banca: "https://chocale.cl/feed/"
+  fintualist:
+    name: "Fintualist Chile"
+    region: "Chile"
+    max_items: 10
+    categories:
+      finanzas_personales: "https://fintualist.com/chile/rss/"
+  gob_cl:
+    name: "Gob.cl"
+    region: "Chile"
+    max_items: 15
+    categories:
+      beneficios_anuncios: "https://www.gob.cl/noticias/feed/"
+  google_news_chile:
+    name: "Google News Chile"
+    region: "Chile"
+    max_items: 12
+    categories:
+      bolsillo_beneficios: "https://news.google.com/rss/search?q=bono+OR+subsidio+OR+SII+OR+SERNAC+OR+devolucion+OR+tarifa&hl=es-419&gl=CL&ceid=CL:es-419"
+      finanzas_banca: "https://news.google.com/rss/search?q=hipotecario+OR+%22deposito+a+plazo%22+OR+AFP+OR+contribuciones+OR+acreencias&hl=es-419&gl=CL&ceid=CL:es-419"
+
+  # --- CHILE: TECNOLOGÍA, TELECOM Y PRENSA CURADA ---
+  pisapapeles:
+    name: "Pisapapeles"
+    region: "Chile"
+    max_items: 10
+    categories:
+      telecom_apps: "https://pisapapeles.net/feed/"
+  fayerwayer:
+    name: "FayerWayer"
+    region: "Chile"
+    max_items: 10
+    categories:
+      tecnologia_ia: "https://www.fayerwayer.com/arc/outboundfeeds/rss/?outputType=xml"
   la_tercera:
     name: "La Tercera"
+    region: "Chile"
+    max_items: 15
     categories:
-      nacional: "https://www.latercera.com/arc/outboundfeeds/rss/category/nacional/?outputType=xml"
-      politica: "https://www.latercera.com/arc/outboundfeeds/rss/category/politica/?outputType=xml"
       pulso: "https://www.latercera.com/arc/outboundfeeds/rss/category/pulso/?outputType=xml"
+      nacional: "https://www.latercera.com/arc/outboundfeeds/rss/category/nacional/?outputType=xml"
+      tendencias: "https://www.latercera.com/arc/outboundfeeds/rss/category/tendencias/?outputType=xml"
   diario_financiero:
     name: "Diario Financiero"
+    region: "Chile"
+    max_items: 15
     categories:
       portada: "https://www.df.cl/noticias/site/list/port/rss.xml"
   biobiochile:
     name: "BioBioChile"
+    region: "Chile"
+    max_items: 10
     categories:
       portada: "https://feeds.feedburner.com/radiobiobio/NNeJ"
   cooperativa:
     name: "Radio Cooperativa"
+    region: "Chile"
+    max_items: 10
     categories:
       portada: "https://cooperativa.cl/noticias/site/tax/port/all/rss____1.xml"
 
+  # --- GLOBAL: ARBITRAJE DE HERRAMIENTAS VIRALES, IA, SAAS Y BUILDERS ---
+  hacker_news:
+    name: "Hacker News"
+    region: "Global"
+    categories:
+      show_hn:
+        url: "https://hnrss.org/show?points=50"
+        max_items: 12
+      frontpage:
+        url: "https://hnrss.org/frontpage?points=150"
+        max_items: 10
+  product_hunt:
+    name: "Product Hunt"
+    region: "Global"
+    max_items: 12
+    categories:
+      lanzamientos: "https://www.producthunt.com/feed"
+  techcrunch_ai:
+    name: "TechCrunch AI"
+    region: "Global"
+    max_items: 10
+    categories:
+      ia: "https://techcrunch.com/category/artificial-intelligence/feed/"
+  the_verge:
+    name: "The Verge"
+    region: "Global"
+    max_items: 8
+    categories:
+      consumo_tech: "https://www.theverge.com/rss/index.xml"
+  github_trending:
+    name: "GitHub Trending"
+    region: "Global"
+    max_items: 10
+    categories:
+      daily: "https://mshibanami.github.io/GitHubTrendingRSS/daily/all.xml"
+  dev_to:
+    name: "Dev.to"
+    region: "Global"
+    max_items: 8
+    categories:
+      comunidad_builders: "https://dev.to/feed"
+  lobsters:
+    name: "Lobste.rs"
+    region: "Global"
+    max_items: 8
+    categories:
+      software_utilidades: "https://lobste.rs/rss"
+
+# Reddit desactivado por defecto: Reddit cerró el alta self-service de apps OAuth2.
+# Activar (enabled: true) solo si cuentas con REDDIT_CLIENT_ID y REDDIT_CLIENT_SECRET.
 reddit:
+  enabled: false
   subreddits:
-    - "chile"
-    - "republicadechile"
+    - name: "FinanzasChile"
+      min_score: 10
+      min_comments: 8
+      region: "Chile"
+    - name: "chileIT"
+      min_score: 10
+      min_comments: 8
+      region: "Chile"
+    - name: "chile"
+      min_score: 50
+      min_comments: 30
+      region: "Chile"
+    - name: "InternetIsBeautiful"
+      min_score: 150
+      min_comments: 25
+      region: "Global"
+    - name: "SideProject"
+      min_score: 40
+      min_comments: 15
+      region: "Global"
+    - name: "SaaS"
+      min_score: 30
+      min_comments: 15
+      region: "Global"
   filters:
     min_score: 50
     min_comments: 30
     limit: 50
     time_filter: "day"
 
-# RSS público comprobado para Chile (HTTP 200, XML válido y entradas con fecha).
+# RSS público de Google Trends comprobado para Chile y Estados Unidos.
 trends:
   enabled: true
   limit: 10
+  geos:
+    - geo: "CL"
+      limit: 10
+    - geo: "US"
+      limit: 8
 
-# Señales previsibles añadidas manualmente con fecha y fuente oficial.
-scheduled_events: []
+# Contexto financiero real del día en Chile (UF, Dólar, UTM, TPM, IPC) vía mindicador.cl.
+market_indicators:
+  enabled: true
+
+# Hitos anuales previsibles en Chile de alto impacto en bolsillo/adopción.
+# Solo se activan dentro de la ventana de anticipación (próximos 21 días).
+scheduled_events_lookahead_days: 21
+scheduled_events:
+  - title: "Reajuste anual de retención en Boletas de Honorarios SII"
+    month: 1
+    day: 1
+    source: "SII Calendario Tributario"
+    category: "Consumo & Bolsillo"
+    region: "Chile"
+    source_url: "https://www.sii.cl/destacados/boletas_honorarios/"
+    summary: "Cambio anual de porcentaje de retención en boletas de honorarios para trabajadores independientes en Chile."
+  - title: "Resultados PAES y postulación a Gratuidad, Becas y Créditos (FUAS)"
+    month: 1
+    day: 5
+    source: "DEMRE / Mineduc"
+    category: "Consumo & Bolsillo"
+    region: "Chile"
+    source_url: "https://portal.beneficiosestudiantiles.cl/"
+    summary: "Publicación de resultados de acceso universitario y ventana de postulación/apelación a beneficios estudiantiles."
+  - title: "Permiso de Circulación, Tasación Fiscal SII y Comparador SOAP"
+    month: 3
+    day: 1
+    source: "SII / CMF"
+    category: "Consumo & Bolsillo"
+    region: "Chile"
+    source_url: "https://www.sii.cl/servicios_online/1049-2603.html"
+    summary: "Millones de propietarios consultan tasación fiscal de su vehículo, valor del permiso y seguro obligatorio SOAP."
+  - title: "Publicación anual de Acreencias Bancarias CMF (dineros olvidados)"
+    month: 3
+    day: 15
+    source: "Comisión para el Mercado Financiero (CMF)"
+    category: "Consumo & Bolsillo"
+    region: "Chile"
+    source_url: "https://acreencias.cmfchile.cl/"
+    summary: "Publicación anual de dineros olvidados en bancos e instituciones financieras que caducan si no se reclaman."
+  - title: "Inicio Operación Renta SII (devolución de impuestos y cotizaciones)"
+    month: 4
+    day: 1
+    source: "Servicio de Impuestos Internos (SII)"
+    category: "Economía & Finanzas"
+    region: "Chile"
+    source_url: "https://www.sii.cl/destacados/renta/"
+    summary: "Declaración anual de renta, cálculo de devolución, rebaja de intereses hipotecarios y cobertura de cotizaciones."
+  - title: "Vencimiento 1ra cuota Contribuciones de Bienes Raíces y exención Adulto Mayor"
+    month: 4
+    day: 30
+    source: "Tesorería General / SII"
+    category: "Consumo & Bolsillo"
+    region: "Chile"
+    source_url: "https://www.sii.cl/servicios_online/1044-.html"
+    summary: "Pago de contribuciones y revisión de requisitos de rebaja o exención para adultos mayores."
+  - title: "CyberDay Chile — Verificación de descuentos reales y compras en cuotas"
+    month: 6
+    day: 1
+    source: "Cámara de Comercio de Santiago"
+    category: "Consumo & Bolsillo"
+    region: "Chile"
+    source_url: "https://www.cyber.cl/"
+    summary: "Evento masivo de ecommerce donde los consumidores comparan descuentos reales y conveniencia de cuotas sin interés."
+  - title: "Vencimiento 4ta cuota Contribuciones de Bienes Raíces"
+    month: 11
+    day: 30
+    source: "Tesorería General / SII"
+    category: "Consumo & Bolsillo"
+    region: "Chile"
+    source_url: "https://www.sii.cl/servicios_online/1044-.html"
+    summary: "Última cuota anual de contribuciones de bienes raíces y revisión de beneficios tributarios."
+  - title: "Aguinaldos de Navidad y planificación de gastos de fin de año en Chile"
+    month: 12
+    day: 18
+    source: "ChileAtiende / IPS"
+    category: "Consumo & Bolsillo"
+    region: "Chile"
+    source_url: "https://www.chileatiende.gob.cl/"
+    summary: "Pago de aguinaldos a pensionados y sector público junto con alta demanda de herramientas de presupuesto y regalos."
 
 pipeline:
   max_hours_lookback: 24
-  history_days_lookback: 2
+  history_days_lookback: 7
   max_opportunities_to_notify: 3
   min_virality_score: 7
   min_feasibility_score: 6

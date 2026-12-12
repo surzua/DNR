@@ -53,6 +53,9 @@ jobs:
           NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+          REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+          REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT }}
           INPUT_DAYS: ${{ github.event.inputs.days }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
           INPUT_SKIP_LLM: ${{ github.event.inputs.skip_llm }}

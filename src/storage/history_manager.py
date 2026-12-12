@@ -38,6 +38,7 @@ class HistoryEntry(BaseModel):
     id: str = Field(description="Identificador único (ej. 2026-10-06-001)")
     timestamp: datetime = Field(description="Fecha y hora de registro en UTC")
     topic: str = Field(description="Titular o tema analizado")
+    market_scope: Optional[str] = Field(default=None, description="Mercado objetivo (Chile, LatAm / Hispano, Global)")
     category: str = Field(description="Categoría temática")
     viral_hook_type: str = Field(description="Tipo de gancho viral")
     analytical_angle: str = Field(description="Ángulo analítico o hipótesis")
@@ -138,6 +139,18 @@ class HistoryEntry(BaseModel):
         default=None,
         description="Alternativas existentes y diferenciación propuesta",
     )
+    user_money_impact: Optional[str] = Field(
+        default=None,
+        description="Impacto monetario directo para el usuario final (ganar, reclamar, ahorrar, evitar pérdidas)",
+    )
+    creator_monetization_model: Optional[str] = Field(
+        default=None,
+        description="Modelo principal de monetización potencial para el creador",
+    )
+    monetization_rationale: Optional[str] = Field(
+        default=None,
+        description="Justificación realista de la vía de monetización",
+    )
     selection_scores: Dict[str, int] = Field(
         default_factory=dict,
         description="Dimensiones de la rúbrica usada al seleccionar la oportunidad",
@@ -178,6 +191,7 @@ class HistoryEntry(BaseModel):
             id=entry_id,
             timestamp=ts,
             topic=getattr(opportunity, "headline", ""),
+            market_scope=getattr(opportunity, "market_scope", None),
             category=getattr(opportunity, "category", ""),
             viral_hook_type="Contrarian / Curious Hook",
             analytical_angle=getattr(opportunity, "contrarian_or_curious_angle", ""),
@@ -233,6 +247,9 @@ class HistoryEntry(BaseModel):
             critical_claims=getattr(opportunity, "critical_claims", []),
             distribution_channel=getattr(opportunity, "distribution_channel", None),
             existing_alternatives=getattr(opportunity, "existing_alternatives", None),
+            user_money_impact=getattr(opportunity, "user_money_impact", None),
+            creator_monetization_model=getattr(opportunity, "creator_monetization_model", None),
+            monetization_rationale=getattr(opportunity, "monetization_rationale", None),
             selection_scores=(
                 getattr(opportunity, "assessment").model_dump()
                 if hasattr(getattr(opportunity, "assessment", None), "model_dump")

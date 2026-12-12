@@ -70,24 +70,30 @@ def format_briefing_html(
     total_articles: int,
     opportunities_count: int,
     now: Optional[datetime] = None,
+    source_summary: Optional[str] = None,
 ) -> str:
     """Genera el mensaje de cabecera (briefing diario) para Telegram en HTML."""
     dt = now or datetime.now(timezone.utc)
     date_str = dt.strftime("%d/%m/%Y %H:%M UTC")
+    monitoring_scope = (
+        html.escape(source_summary.strip(), quote=False)
+        if source_summary and source_summary.strip()
+        else "medios chilenos y señales públicas"
+    )
 
     if opportunities_count == 0:
         return (
             f"📡 <b>DATA NEWSJACKING RADAR</b>\n"
             f"📅 <i>{date_str}</i>\n\n"
-            f"📊 <b>Monitoreo:</b> {total_articles} artículos analizados en medios y Reddit.\n"
+            f"📊 <b>Monitoreo:</b> {total_articles} artículos analizados ({monitoring_scope}).\n"
             f"ℹ️ <b>Sin oportunidades destacadas hoy:</b> Ningún tema superó los filtros mínimos "
-            f"de viralidad (≥7) y factibilidad técnica (≥6). No se envían alertas innecesarias."
+            f"de adopción/viralidad (≥7) y factibilidad técnica (≥6). No se envían alertas innecesarias."
         )
 
     return (
         f"📡 <b>DATA NEWSJACKING RADAR</b>\n"
         f"📅 <i>{date_str}</i>\n\n"
-        f"📊 <b>Monitoreo:</b> {total_articles} artículos analizados en prensa chilena y Reddit.\n"
+        f"📊 <b>Monitoreo:</b> {total_articles} artículos analizados ({monitoring_scope}).\n"
         f"🎯 <b>Oportunidades detectadas:</b> {opportunities_count} proyectos viables hoy."
     )
 
@@ -98,6 +104,7 @@ def format_opportunity_html(opportunity: Any) -> str:
     Acepta objetos Opportunity (Pydantic), HistoryEntry o diccionarios.
     """
     headline = _extract_field(opportunity, "headline") or _extract_field(opportunity, "topic", "Sin Título")
+    market_scope = _extract_field(opportunity, "market_scope")
     category = _extract_field(opportunity, "category", "General")
     virality = _extract_field(opportunity, "virality_score", 0)
     feasibility = _extract_field(
@@ -149,6 +156,9 @@ def format_opportunity_html(opportunity: Any) -> str:
     verification_step = _first_text(_extract_field(opportunity, "verification_plan", []))
     distribution_channel = _extract_field(opportunity, "distribution_channel")
     existing_alternatives = _extract_field(opportunity, "existing_alternatives")
+    user_money_impact = _extract_field(opportunity, "user_money_impact")
+    creator_monetization_model = _extract_field(opportunity, "creator_monetization_model")
+    monetization_rationale = _extract_field(opportunity, "monetization_rationale")
     priority_score = _extract_field(opportunity, "priority_score")
     assessment = _extract_field(opportunity, "assessment") or _extract_field(opportunity, "selection_scores")
     confidence_score = _extract_field(assessment, "confidence_score")
@@ -157,15 +167,31 @@ def format_opportunity_html(opportunity: Any) -> str:
     if priority_score is None and hasattr(assessment, "priority_score"):
         priority_score = assessment.priority_score()
 
+    category_line = f"📂 <b>Categoría:</b> <i>{html.escape(str(category), quote=False)}</i>"
+    if market_scope:
+        category_line += f" | 🌍 <b>Mercado:</b> {html.escape(str(market_scope), quote=False)}"
+
     lines = [
         f"🚀 <b>OPORTUNIDAD DE PRODUCTO</b> (Atención: <b>{virality}/10</b> | Viab: <b>{feasibility}/10</b>)",
         "",
         f"📌 <b>Tema:</b> {html.escape(str(headline), quote=False)}",
-        f"📂 <b>Categoría:</b> <i>{html.escape(str(category), quote=False)}</i>",
+        category_line,
         "",
         "🎯 <b>Ángulo Analítico / Gancho:</b>",
         f"<i>{html.escape(str(angle), quote=False)}</i>",
     ]
+
+    if user_money_impact or creator_monetization_model or monetization_rationale:
+        lines.extend(["", "💰 <b>Impacto Monetario y Valor:</b>"])
+        if user_money_impact:
+            lines.append(f"• Bolsillo usuario: {html.escape(str(user_money_impact), quote=False)}")
+        if creator_monetization_model:
+            mon_line = f"• Monetización creador: <b>{html.escape(str(creator_monetization_model), quote=False)}</b>"
+            if monetization_rationale:
+                mon_line += f" — {html.escape(str(monetization_rationale), quote=False)}"
+            lines.append(mon_line)
+        elif monetization_rationale:
+            lines.append(f"• Monetización creador: {html.escape(str(monetization_rationale), quote=False)}")
 
     if product_type or audience or user_need or user_action or product_output:
         lines.extend(["", "🧩 <b>Producto útil:</b>"])
@@ -185,7 +211,9 @@ def format_opportunity_html(opportunity: Any) -> str:
             lines.append(f"• Entrega: {html.escape(str(delivery_format), quote=False)}")
         if differentiator:
             lines.append(f"• Diferencia: {html.escape(str(differentiator), quote=False)}")
-        if share_reason:
+        if share_reason and not (
+            share_with and share_purpose and share_reason == f"Compartir con {share_with} para {share_purpose}"
+        ):
             lines.append(f"• Para compartir: {html.escape(str(share_reason), quote=False)}")
         if share_with and share_purpose:
             lines.append(f"• Circuito: {html.escape(str(share_with), quote=False)} — {html.escape(str(share_purpose), quote=False)}")
@@ -207,7 +235,7 @@ def format_opportunity_html(opportunity: Any) -> str:
                 f"• Prioridad: {float(priority_score):.2f}/5"
                 + (f" | Confianza: {confidence_score}/5" if confidence_score else "")
             )
-        if known_fact:
+        if known_fact and known_fact != reported_fact:
             lines.append(f"• Hecho: {html.escape(known_fact, quote=False)}")
         if reported_fact:
             lines.append(f"• La noticia reporta: {html.escape(reported_fact, quote=False)}")
@@ -416,6 +444,7 @@ def send_batch_alerts(
     chat_id: Optional[str] = None,
     dry_run: bool = False,
     delay_between_messages: float = 0.5,
+    source_summary: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Envía el briefing diario y el lote de oportunidades con control de tasa.
     
@@ -443,6 +472,7 @@ def send_batch_alerts(
     briefing_html = format_briefing_html(
         total_articles=total_articles,
         opportunities_count=len(opportunities),
+        source_summary=source_summary,
     )
 
     if dry_run:

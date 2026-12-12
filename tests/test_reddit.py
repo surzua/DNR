@@ -197,3 +197,44 @@ def test_fetch_subreddit_posts_extended_lookback(mock_get, mock_sleep):
     titles = [a.title for a in articles]
     assert "Post de hoy" in titles
     assert "Post de hace 2 días" in titles
+
+
+def test_fetch_reddit_threads_respects_enabled_false(tmp_path):
+    cfg = tmp_path / "sources.yaml"
+    cfg.write_text("reddit:\n  enabled: false\n  subreddits:\n    - chile\n", encoding="utf-8")
+    with patch("src.ingestion.reddit_client.fetch_subreddit_posts") as mock_fetch:
+        assert fetch_reddit_threads(config_path=str(cfg)) == []
+        mock_fetch.assert_not_called()
+
+
+@patch("src.ingestion.reddit_client.requests.get")
+def test_fetch_subreddit_posts_uses_oauth_endpoint_with_token(mock_get):
+    now = datetime.now(timezone.utc)
+    resp = MagicMock(status_code=200)
+    resp.json.return_value = {
+        "data": {
+            "children": [
+                {
+                    "data": {
+                        "title": "Duda DAP vs UF",
+                        "permalink": "/r/FinanzasChile/comments/abc/",
+                        "score": 25,
+                        "num_comments": 12,
+                        "created_utc": (now - timedelta(hours=1)).timestamp(),
+                    }
+                }
+            ]
+        }
+    }
+    mock_get.return_value = resp
+    articles = fetch_subreddit_posts(
+        subreddit="FinanzasChile",
+        min_score=10,
+        min_comments=8,
+        oauth_token="secret-oauth-token",
+        region="Chile",
+    )
+    assert len(articles) == 1
+    assert articles[0].region == "Chile"
+    assert mock_get.call_args.args[0].startswith("https://oauth.reddit.com/r/FinanzasChile/hot")
+    assert mock_get.call_args.kwargs["headers"]["Authorization"] == "Bearer secret-oauth-token"

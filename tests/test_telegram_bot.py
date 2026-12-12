@@ -178,6 +178,29 @@ def test_format_opportunity_html_includes_compact_learning_brief(sample_opportun
     assert "Escenario límite" in formatted
 
 
+def test_format_opportunity_html_includes_money_impact_monetization_and_scope(sample_opportunity: Opportunity):
+    sample_opportunity.market_scope = "Chile"
+    sample_opportunity.user_money_impact = "Permite ahorrar hasta $40.000 mensuales comparando tasas"
+    sample_opportunity.creator_monetization_model = "Afiliados / Referidos"
+    sample_opportunity.monetization_rationale = "Referidos a bancos o comparadores financieros"
+
+    formatted = format_opportunity_html(sample_opportunity)
+    assert "Mercado:</b> Chile" in formatted
+    assert "Impacto Monetario y Valor" in formatted
+    assert "Bolsillo usuario:" in formatted
+    assert "Afiliados / Referidos" in formatted
+
+
+def test_format_briefing_html_uses_custom_source_summary():
+    briefing = format_briefing_html(
+        total_articles=95,
+        opportunities_count=2,
+        source_summary="60 Chile, 35 Global en 14 fuentes activas",
+    )
+    assert "60 Chile, 35 Global en 14 fuentes activas" in briefing
+    assert "Reddit" not in briefing
+
+
 def test_format_opportunity_html_truncation():
     giant_opp = {
         "headline": "Titular Normal",
